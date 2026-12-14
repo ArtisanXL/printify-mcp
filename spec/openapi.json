@@ -720,6 +720,9 @@
           },
           {
             "$ref": "#/components/parameters/sku"
+          },
+          {
+            "$ref": "#/components/parameters/external_id"
           }
         ],
         "responses": {
@@ -2841,9 +2844,11 @@
       },
       "placeholderImage": {
         "type": "object",
+        "description": "A design layer. It is an image layer by default. Set `type` to `text/svg` to add a text layer: a text layer needs no uploaded image, and `input_text`, `font_family`, `font_size`, `font_weight` and `font_color` become required.",
         "properties": {
           "id": {
             "type": "string",
+            "description": "ID of the uploaded image. Required for image layers. Optional for text layers: one is generated when it is not sent.",
             "example": "5c7665205342af161e1cb26e"
           },
           "src": {
@@ -2861,7 +2866,7 @@
           },
           "type": {
             "type": "string",
-            "readOnly": true,
+            "description": "For image layers it is filled in from the uploaded image and a value sent in a request is ignored. Send `text/svg` or `text/plain` to make the layer a text layer.",
             "example": "image/png"
           },
           "height": {
@@ -2897,36 +2902,45 @@
           "font_family": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 100 characters.",
             "example": "ABeeZee"
           },
           "font_size": {
             "type": "integer",
             "nullable": true,
+            "minimum": 1,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 10000.",
             "example": 200
           },
           "font_weight": {
             "type": "integer",
             "nullable": true,
+            "minimum": 1,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 1000.",
             "example": 400
           },
           "font_color": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Required when creating a text layer. Requests must send a 3 or 6 digit hex color.",
             "example": "#ffffff"
           },
           "font_style": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Requests accept `normal` or `italic`; defaults to `normal`.",
             "example": "normal"
           },
           "input_text": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. The text to print. Required when creating a text layer. Requests accept at most 1024 characters.",
             "example": "Text example"
           },
           "text_align": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Requests accept `left`, `center` or `right`; defaults to `left`.",
             "example": "left"
           },
           "pattern": {
@@ -4066,6 +4080,13 @@
       },
       "positionedImage": {
         "type": "object",
+        "required": [
+          "src",
+          "scale",
+          "x",
+          "y",
+          "angle"
+        ],
         "properties": {
           "src": {
             "type": "string",
@@ -4098,12 +4119,110 @@
           }
         }
       },
+      "positionedText": {
+        "type": "object",
+        "description": "A text layer. It needs no image, and a request that sends `src` on it is rejected.",
+        "required": [
+          "type",
+          "input_text",
+          "font_family",
+          "font_size",
+          "font_weight",
+          "font_color",
+          "scale",
+          "x",
+          "y",
+          "angle"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text/svg",
+              "text/plain"
+            ],
+            "example": "text/svg"
+          },
+          "input_text": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The text to print.",
+            "example": "Text example"
+          },
+          "font_family": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "ABeeZee"
+          },
+          "font_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 200
+          },
+          "font_weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 400
+          },
+          "font_color": {
+            "type": "string",
+            "pattern": "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$",
+            "example": "#ffffff"
+          },
+          "font_style": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "italic"
+            ],
+            "default": "normal"
+          },
+          "text_align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "default": "left"
+          },
+          "scale": {
+            "type": "number",
+            "format": "float",
+            "example": 1
+          },
+          "x": {
+            "type": "number",
+            "format": "float",
+            "example": 0.5
+          },
+          "y": {
+            "type": "number",
+            "format": "float",
+            "example": 0.5
+          },
+          "angle": {
+            "type": "number",
+            "format": "float",
+            "example": 0
+          }
+        }
+      },
       "printAreasAdvanced": {
         "type": "object",
         "additionalProperties": {
           "type": "array",
           "items": {
-            "$ref": "#/components/schemas/positionedImage"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/positionedImage"
+              },
+              {
+                "$ref": "#/components/schemas/positionedText"
+              }
+            ]
           }
         },
         "example": {
@@ -4121,6 +4240,20 @@
               "x": 0.5,
               "y": 0.5,
               "angle": 1
+            }
+          ],
+          "back": [
+            {
+              "type": "text/svg",
+              "input_text": "Text example",
+              "font_family": "ABeeZee",
+              "font_size": 200,
+              "font_weight": 400,
+              "font_color": "#ffffff",
+              "scale": 1,
+              "x": 0.5,
+              "y": 0.5,
+              "angle": 0
             }
           ]
         }
@@ -4364,7 +4497,9 @@
           },
           "line_items": {
             "type": "array",
+            "description": "Line items to reprint. Currently exactly one line item is accepted.",
             "minItems": 1,
+            "maxItems": 1,
             "items": {
               "$ref": "#/components/schemas/supportRequestLineItem"
             }
@@ -4481,7 +4616,9 @@
           },
           "line_items": {
             "type": "array",
+            "description": "Line items to refund. Currently exactly one line item is accepted.",
             "minItems": 1,
+            "maxItems": 1,
             "items": {
               "$ref": "#/components/schemas/supportRequestLineItem"
             }
@@ -4998,7 +5135,7 @@
           },
           "warnings": {
             "type": "array",
-            "description": "Request items that couldn't be applied to the personalized product. The request still succeeds, and you can decide whether to use the returned personalization. Empty when every item was applied.",
+            "description": "Request items that couldn't be applied to the personalized product. The request still succeeds, and you can decide whether to use the returned personalization. Empty when every item was applied. When `personalisation_strategy` is `manual`, every request item is listed.",
             "items": {
               "$ref": "#/components/schemas/personalizationConfigWarning"
             }
@@ -8264,9 +8401,26 @@
         "name": "status",
         "in": "query",
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "pending",
+            "on-hold",
+            "in-production",
+            "canceled",
+            "fulfilled",
+            "partially-fulfilled",
+            "payment-not-received",
+            "sending-to-production",
+            "has-issues",
+            "cost-calculation",
+            "unfulfillable",
+            "sending_to_production_delegate",
+            "sending_to_production_delegate_sync",
+            "source-check-failed"
+          ],
+          "example": "on-hold"
         },
-        "description": " Filter results by order status "
+        "description": "Filter results by order status. The response contains only the orders whose status is equal to the passed value. An empty value means no filter. An unknown value returns 400, and the error lists the accepted values."
       },
       "sku": {
         "name": "sku",
@@ -8275,6 +8429,14 @@
           "type": "string"
         },
         "description": " Filter results by product SKU - response will contain only those orders that have at least one product with passed SKU "
+      },
+      "external_id": {
+        "name": "external_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": " Filter results by external order ID - response will contain only the orders whose external ID matches the passed value exactly "
       },
       "order_id": {
         "name": "order_id",
