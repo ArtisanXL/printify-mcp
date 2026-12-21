@@ -720,6 +720,9 @@
           },
           {
             "$ref": "#/components/parameters/sku"
+          },
+          {
+            "$ref": "#/components/parameters/external_id"
           }
         ],
         "responses": {
@@ -903,6 +906,12 @@
           "400": {
             "$ref": "#/components/responses/error"
           },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/supportRequestNotEligible"
+          },
           "429": {
             "$ref": "#/components/responses/tooManySupportRequests"
           }
@@ -939,6 +948,12 @@
           },
           "400": {
             "$ref": "#/components/responses/error"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/supportRequestNotEligible"
           },
           "429": {
             "$ref": "#/components/responses/tooManySupportRequests"
@@ -2073,6 +2088,32 @@
         }
       }
     },
+    "order:refunded": {
+      "post": {
+        "operationId": "orderRefunded",
+        "summary": "Order refunded event",
+        "description": "Triggered when a refund for an order is issued. An order can be refunded more than once, and each refund sends its own event.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/orderRefunded"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook received successfully"
+          }
+        }
+      }
+    },
     "order:sent-to-production": {
       "post": {
         "operationId": "orderSentToProduction",
@@ -2841,9 +2882,11 @@
       },
       "placeholderImage": {
         "type": "object",
+        "description": "A design layer. It is an image layer by default. Set `type` to `text/svg` to add a text layer: a text layer needs no uploaded image, and `input_text`, `font_family`, `font_size`, `font_weight` and `font_color` become required.",
         "properties": {
           "id": {
             "type": "string",
+            "description": "ID of the uploaded image. Required for image layers. Optional for text layers: one is generated when it is not sent.",
             "example": "5c7665205342af161e1cb26e"
           },
           "src": {
@@ -2861,7 +2904,7 @@
           },
           "type": {
             "type": "string",
-            "readOnly": true,
+            "description": "For image layers it is filled in from the uploaded image and a value sent in a request is ignored. Send `text/svg` or `text/plain` to make the layer a text layer.",
             "example": "image/png"
           },
           "height": {
@@ -2897,36 +2940,45 @@
           "font_family": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 100 characters.",
             "example": "ABeeZee"
           },
           "font_size": {
             "type": "integer",
             "nullable": true,
+            "minimum": 1,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 10000.",
             "example": 200
           },
           "font_weight": {
             "type": "integer",
             "nullable": true,
+            "minimum": 1,
+            "description": "Text layers only. Required when creating a text layer. Requests accept at most 1000.",
             "example": 400
           },
           "font_color": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Required when creating a text layer. Requests must send a 3 or 6 digit hex color.",
             "example": "#ffffff"
           },
           "font_style": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Requests accept `normal` or `italic`; defaults to `normal`.",
             "example": "normal"
           },
           "input_text": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. The text to print. Required when creating a text layer. Requests accept at most 1024 characters.",
             "example": "Text example"
           },
           "text_align": {
             "type": "string",
             "nullable": true,
+            "description": "Text layers only. Requests accept `left`, `center` or `right`; defaults to `left`.",
             "example": "left"
           },
           "pattern": {
@@ -2970,6 +3022,21 @@
           "background": {
             "type": "string",
             "example": "#ffffff"
+          },
+          "print_details": {
+            "type": "object",
+            "description": "Side printing of this print area. Only canvas products use it. The value applies to this print area only. When the same request also sends the product-level `print_details.print_on_side`, the product-level value applies to the first print area. A response shows this object only for `regular` and `mirror`.",
+            "properties": {
+              "print_on_side": {
+                "type": "string",
+                "enum": [
+                  "regular",
+                  "mirror",
+                  "off"
+                ],
+                "example": "mirror"
+              }
+            }
           }
         }
       },
@@ -4066,6 +4133,13 @@
       },
       "positionedImage": {
         "type": "object",
+        "required": [
+          "src",
+          "scale",
+          "x",
+          "y",
+          "angle"
+        ],
         "properties": {
           "src": {
             "type": "string",
@@ -4098,12 +4172,110 @@
           }
         }
       },
+      "positionedText": {
+        "type": "object",
+        "description": "A text layer. It needs no image, and a request that sends `src` on it is rejected.",
+        "required": [
+          "type",
+          "input_text",
+          "font_family",
+          "font_size",
+          "font_weight",
+          "font_color",
+          "scale",
+          "x",
+          "y",
+          "angle"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text/svg",
+              "text/plain"
+            ],
+            "example": "text/svg"
+          },
+          "input_text": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The text to print.",
+            "example": "Text example"
+          },
+          "font_family": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "ABeeZee"
+          },
+          "font_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 200
+          },
+          "font_weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 400
+          },
+          "font_color": {
+            "type": "string",
+            "pattern": "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$",
+            "example": "#ffffff"
+          },
+          "font_style": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "italic"
+            ],
+            "default": "normal"
+          },
+          "text_align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "default": "left"
+          },
+          "scale": {
+            "type": "number",
+            "format": "float",
+            "example": 1
+          },
+          "x": {
+            "type": "number",
+            "format": "float",
+            "example": 0.5
+          },
+          "y": {
+            "type": "number",
+            "format": "float",
+            "example": 0.5
+          },
+          "angle": {
+            "type": "number",
+            "format": "float",
+            "example": 0
+          }
+        }
+      },
       "printAreasAdvanced": {
         "type": "object",
         "additionalProperties": {
           "type": "array",
           "items": {
-            "$ref": "#/components/schemas/positionedImage"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/positionedImage"
+              },
+              {
+                "$ref": "#/components/schemas/positionedText"
+              }
+            ]
           }
         },
         "example": {
@@ -4121,6 +4293,20 @@
               "x": 0.5,
               "y": 0.5,
               "angle": 1
+            }
+          ],
+          "back": [
+            {
+              "type": "text/svg",
+              "input_text": "Text example",
+              "font_family": "ABeeZee",
+              "font_size": 200,
+              "font_weight": 400,
+              "font_color": "#ffffff",
+              "scale": 1,
+              "x": 0.5,
+              "y": 0.5,
+              "angle": 0
             }
           ]
         }
@@ -4322,6 +4508,8 @@
           },
           "quantity": {
             "type": "integer",
+            "minimum": 1,
+            "description": "Must not be above the ordered quantity of the line item.",
             "example": 1
           }
         }
@@ -4353,6 +4541,7 @@
           },
           "image_urls": {
             "type": "array",
+            "description": "Photos of the problem. Required unless the reason is shipping_issues.",
             "maxItems": 5,
             "items": {
               "type": "string",
@@ -4364,7 +4553,9 @@
           },
           "line_items": {
             "type": "array",
+            "description": "Line items to reprint. Currently exactly one line item is accepted.",
             "minItems": 1,
+            "maxItems": 1,
             "items": {
               "$ref": "#/components/schemas/supportRequestLineItem"
             }
@@ -4470,6 +4661,7 @@
           },
           "image_urls": {
             "type": "array",
+            "description": "Photos of the problem. Required unless the reason is shipping_issues.",
             "maxItems": 5,
             "items": {
               "type": "string",
@@ -4481,7 +4673,9 @@
           },
           "line_items": {
             "type": "array",
+            "description": "Line items to refund. Currently exactly one line item is accepted.",
             "minItems": 1,
+            "maxItems": 1,
             "items": {
               "$ref": "#/components/schemas/supportRequestLineItem"
             }
@@ -4998,7 +5192,7 @@
           },
           "warnings": {
             "type": "array",
-            "description": "Request items that couldn't be applied to the personalized product. The request still succeeds, and you can decide whether to use the returned personalization. Empty when every item was applied.",
+            "description": "Request items that couldn't be applied to the personalized product. The request still succeeds, and you can decide whether to use the returned personalization. Empty when every item was applied. When `personalisation_strategy` is `manual`, every request item is listed.",
             "items": {
               "$ref": "#/components/schemas/personalizationConfigWarning"
             }
@@ -6127,6 +6321,53 @@
               },
               "data": {
                 "$ref": "#/components/schemas/orderShipmentDeliveredData"
+              }
+            }
+          }
+        }
+      },
+      "orderRefundedData": {
+        "type": "object",
+        "required": [
+          "shop_id"
+        ],
+        "properties": {
+          "shop_id": {
+            "type": "integer",
+            "example": 815256
+          }
+        }
+      },
+      "orderRefunded": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "653b6be8-2ff7-4ab5-a7a6-6889a8b3bbf5"
+          },
+          "type": {
+            "type": "string",
+            "example": "order:refunded"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "Date and time in `YYYY-MM-DD HH:MM:SS±HH:MM` format",
+            "example": "2022-05-17 15:00:00+00:00"
+          },
+          "resource": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "example": "5a96f649b2439217d070f507"
+              },
+              "type": {
+                "type": "string",
+                "example": "order"
+              },
+              "data": {
+                "$ref": "#/components/schemas/orderRefundedData"
               }
             }
           }
@@ -7475,6 +7716,40 @@
           }
         }
       },
+      "supportRequestNotEligible": {
+        "description": "The support request is not eligible. For example, the quantity is above the ordered quantity, the line item already has a support request of this type, the line item status does not allow it, or the request has no photo and the reason is not shipping_issues. The request is not created.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/errorResponse"
+            },
+            "examples": {
+              "Support request already exists": {
+                "value": {
+                  "status": "error",
+                  "code": 8511,
+                  "message": "Operation failed.",
+                  "errors": {
+                    "reason": "Support request of type \"order_reprint\" already exists for some line items of order with order_id = \"5a96f649b2439217d070f507\".",
+                    "code": 8511
+                  }
+                }
+              },
+              "Quantity above the ordered quantity": {
+                "value": {
+                  "status": "error",
+                  "code": 8511,
+                  "message": "Operation failed.",
+                  "errors": {
+                    "reason": "Requested quantity 3 of line item 5b05842f3921c9547531758d is above its ordered quantity 2.",
+                    "code": 8511
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "tooManySupportRequests": {
         "description": "Too many support requests. Each user can create one support request per minute, shared across reprint, refund and address change requests. Wait for the time in the Retry-After header.",
         "headers": {
@@ -8264,9 +8539,26 @@
         "name": "status",
         "in": "query",
         "schema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "pending",
+            "on-hold",
+            "in-production",
+            "canceled",
+            "fulfilled",
+            "partially-fulfilled",
+            "payment-not-received",
+            "sending-to-production",
+            "has-issues",
+            "cost-calculation",
+            "unfulfillable",
+            "sending_to_production_delegate",
+            "sending_to_production_delegate_sync",
+            "source-check-failed"
+          ],
+          "example": "on-hold"
         },
-        "description": " Filter results by order status "
+        "description": "Filter results by order status. The response contains only the orders whose status is equal to the passed value. An empty value means no filter. An unknown value returns 400, and the error lists the accepted values."
       },
       "sku": {
         "name": "sku",
@@ -8275,6 +8567,14 @@
           "type": "string"
         },
         "description": " Filter results by product SKU - response will contain only those orders that have at least one product with passed SKU "
+      },
+      "external_id": {
+        "name": "external_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": " Filter results by external order ID - response will contain only the orders whose external ID matches the passed value exactly "
       },
       "order_id": {
         "name": "order_id",
@@ -9001,6 +9301,7 @@
                     "order:line-item:canceled",
                     "order:shipment:created",
                     "order:shipment:delivered",
+                    "order:refunded",
                     "shop:disconnected",
                     "personalization-preview-task:processed",
                     "support-request:updated"
